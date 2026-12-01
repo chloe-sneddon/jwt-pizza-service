@@ -95,7 +95,7 @@ orderRouter.post(
       if (enableChaos && Math.random() < 0.5) {
         throw new StatusCodeError('Chaos monkey', 500);
       }
-      next();
+      // next();
     const orderReq = req.body;
     const order = await DB.addDinerOrder(req.user, orderReq);
     const factoryStart = Date.now();
