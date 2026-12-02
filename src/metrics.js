@@ -13,6 +13,7 @@ let requestLatencyTotal = 0;
 let requestCount = 0;
 let pizzaLatencyTotal = 0;
 let pizzaCount = 0;
+let httpErrors = 0;
 
 // Function to track when a pizza is purchased
 function pizzaPurchase(success, latency, count, price) {
@@ -24,6 +25,11 @@ function pizzaPurchase(success, latency, count, price) {
   } else {
     pizzaFailures++;
   }
+}
+
+// Function to track a pizza failure that never reached the factory (e.g. chaos)
+function pizzaFailure() {
+  pizzaFailures++;
 }
 
 // Middleware to track requests, latency, active users, and auth attempts
@@ -39,6 +45,10 @@ function requestTracker(req, res, next) {
   res.on('finish', () => {
     requestLatencyTotal += Date.now() - start;
     requestCount++;
+
+    if (res.statusCode >= 500) {
+      httpErrors++;
+    }
 
     if (req.originalUrl.startsWith('/api/auth')) {
       if (req.method === 'PUT' || req.method === 'POST') {
@@ -91,6 +101,8 @@ function buildMetrics() {
     metrics.push(createMetric('http_requests', requests[method], '1', 'sum', 'asInt', { method }));
   });
   metrics.push(createMetric('http_requests', total, '1', 'sum', 'asInt', { method: 'ALL' }));
+
+  metrics.push(createMetric('http_errors', httpErrors, '1', 'sum', 'asInt', {}));
 
   metrics.push(createMetric('active_users', getActiveUserCount(), '1', 'gauge', 'asInt', {}));
 
@@ -186,4 +198,4 @@ function sendMetricToGrafana(metrics) {
     });
 }
 
-module.exports = { requestTracker, pizzaPurchase, buildMetrics, sendMetricToGrafana };
+module.exports = { requestTracker, pizzaPurchase, pizzaFailure, buildMetrics, sendMetricToGrafana };

@@ -92,10 +92,10 @@ orderRouter.post(
   '/',
   authRouter.authenticateToken,
   asyncHandler(async (req, res) => {
-      if (enableChaos && Math.random() < 0.5) {
-        throw new StatusCodeError('Chaos monkey', 500);
-      }
-      // next();
+    if (enableChaos && Math.random() < 0.5) {
+      metrics.pizzaFailure();
+      throw new StatusCodeError('Chaos monkey', 500);
+    }
     const orderReq = req.body;
     const order = await DB.addDinerOrder(req.user, orderReq);
     const factoryStart = Date.now();
