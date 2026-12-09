@@ -255,8 +255,10 @@ test('returns an error when the factory rejects an order', async () => {
 test('lists franchises', async () => {
   const franchises = [{ id: 1, name: 'Pizza Pocket' }];
   DB.getFranchises.mockResolvedValue([franchises, false]);
+  DB.isLoggedIn.mockResolvedValue(true);
 
-  const response = await request(app).get('/api/franchise');
+  const [, userToken] = await registerUser(request(app));
+  const response = await request(app).get('/api/franchise').set('Authorization', `Bearer ${userToken}`);
 
   expect(response.status).toBe(200);
   expect(response.body).toEqual({ franchises, more: false });
