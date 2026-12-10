@@ -205,8 +205,11 @@ test('gets authenticated user orders', async () => {
   expect(response.body).toEqual({ dinerId: diner.id, orders, page: 1 });
 });
 
+const menu = [{ id: 1, title: 'Veggie', image: 'pizza1.png', price: 0.0038, description: 'Veggie' }];
+
 test('creates an order and sends it to the factory', async () => {
-  const order = { franchiseId: 1, storeId: 1, items: [] };
+  DB.getMenu.mockResolvedValue(menu);
+  const order = { franchiseId: 1, storeId: 1, items: [{ menuId: 1, description: 'Veggie', price: 0.0038 }] };
   const savedOrder = { ...order, id: 3 };
   DB.addDinerOrder.mockResolvedValue(savedOrder);
   global.fetch.mockResolvedValue({
@@ -235,7 +238,52 @@ test('creates an order and sends it to the factory', async () => {
   );
 });
 
+test('uses menu prices instead of client-supplied prices', async () => {
+  DB.getMenu.mockResolvedValue(menu);
+  DB.addDinerOrder.mockImplementation(async (user, order) => ({ ...order, id: 4 }));
+  global.fetch.mockResolvedValue({
+    ok: true,
+    json: jest.fn().mockResolvedValue({ reportUrl: 'https://factory.test/report', jwt: 'factory-jwt' }),
+  });
+  const authorization = authHeaderFor(diner);
+
+  const response = await request(app)
+    .post('/api/order')
+    .set('Authorization', authorization)
+    .send({ franchiseId: 1, storeId: 1, items: [{ menuId: 1, description: 'Veggie', price: 0 }] });
+
+  expect(response.status).toBe(200);
+  expect(DB.addDinerOrder).toHaveBeenCalledWith(expect.anything(), {
+    franchiseId: 1,
+    storeId: 1,
+    items: [{ menuId: 1, description: 'Veggie', price: 0.0038 }],
+  });
+});
+
+test('rejects an order with no items', async () => {
+  const authorization = authHeaderFor(diner);
+
+  const response = await request(app).post('/api/order').set('Authorization', authorization).send({ franchiseId: 1, storeId: 1, items: [] });
+
+  expect(response.status).toBe(400);
+  expect(DB.addDinerOrder).not.toHaveBeenCalled();
+});
+
+test('rejects an order with an unknown menu item', async () => {
+  DB.getMenu.mockResolvedValue(menu);
+  const authorization = authHeaderFor(diner);
+
+  const response = await request(app)
+    .post('/api/order')
+    .set('Authorization', authorization)
+    .send({ franchiseId: 1, storeId: 1, items: [{ menuId: 999, description: 'Fake', price: 0 }] });
+
+  expect(response.status).toBe(400);
+  expect(DB.addDinerOrder).not.toHaveBeenCalled();
+});
+
 test('returns an error when the factory rejects an order', async () => {
+  DB.getMenu.mockResolvedValue(menu);
   DB.addDinerOrder.mockResolvedValue({ id: 3 });
   global.fetch.mockResolvedValue({
     ok: false,
@@ -243,7 +291,10 @@ test('returns an error when the factory rejects an order', async () => {
   });
   const authorization = authHeaderFor(diner);
 
-  const response = await request(app).post('/api/order').set('Authorization', authorization).send({});
+  const response = await request(app)
+    .post('/api/order')
+    .set('Authorization', authorization)
+    .send({ franchiseId: 1, storeId: 1, items: [{ menuId: 1 }] });
 
   expect(response.status).toBe(500);
   expect(response.body).toEqual({
