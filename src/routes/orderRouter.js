@@ -96,8 +96,21 @@ orderRouter.post(
       metrics.pizzaFailure();
       throw new StatusCodeError('Chaos monkey', 500);
     }
-    const orderReq = req.body;
-    const order = await DB.addDinerOrder(req.user, orderReq);
+    const { franchiseId, storeId, items: requestedItems } = req.body;
+    if (!Array.isArray(requestedItems) || requestedItems.length === 0) {
+      throw new StatusCodeError('order must contain at least one item', 400);
+    }
+    const menu = await DB.getMenu();
+    const menuById = new Map(menu.map((m) => [Number(m.id), m]));
+    const pricedItems = requestedItems.map((item) => {
+      const menuItem = menuById.get(Number(item?.menuId));
+      if (!menuItem) {
+        throw new StatusCodeError('invalid menu item', 400);
+      }
+      return { menuId: menuItem.id, description: menuItem.description, price: menuItem.price };
+    });
+
+    const order = await DB.addDinerOrder(req.user, { franchiseId, storeId, items: pricedItems });
     const factoryStart = Date.now();
     const factoryReq = { diner: { id: req.user.id, name: req.user.name, email: req.user.email }, order };
     const r = await fetch(`${config.factory.url}/api/order`, {
